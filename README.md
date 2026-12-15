@@ -22,6 +22,32 @@
 
 ## 本仓目录
 
+### 部署与运维
+
+当前可运行的是[只读预检](skills/jianmi-install/scripts/preflight.sh)。Compose 清单暂未定义服务，四个运维脚本均提示尚未实现并返回退出码 `1`，不会更改主机或数据。
+
+- [`docker/`](docker/)　容器部署
+  - [`compose.yaml`](docker/compose.yaml)　基础编排清单
+  - [`profiles/`](docker/profiles/)　可选服务配置
+- [`nas/`](nas/)　NAS 适配
+  - [`synology/`](nas/synology/)　群晖
+  - [`ugreen/`](nas/ugreen/)　绿联
+  - [`generic/`](nas/generic/)　通用 NAS
+- [`models/`](models/)　模型运行环境
+  - [`ollama/`](models/ollama/)　Ollama 适配
+  - [`llama-cpp/`](models/llama-cpp/)　llama.cpp 适配
+- [`scripts/`](scripts/)　运维脚本
+  - [`install.sh`](scripts/install.sh)　安装
+  - [`upgrade.sh`](scripts/upgrade.sh)　升级
+  - [`backup.sh`](scripts/backup.sh)　备份
+  - [`restore.sh`](scripts/restore.sh)　恢复
+- [`skills/`](skills/)　部署技能
+  - [`jianmi-install/`](skills/jianmi-install/)　安装准备与主机预检
+- [`examples/`](examples/)　部署示例
+- [`docs/`](docs/)　部署文档与架构图
+
+### 现有工具、测试与文档
+
 | 路径（相对仓库根目录） | 用途 |
 | --- | --- |
 | 根目录 | [README.md](README.md) 提供命令行预检步骤，[LICENSE](LICENSE) 说明使用许可。 |
