@@ -2,9 +2,30 @@
 
 [运行预检](#运行预检) · [V1 交付与恢复设计](docs/v1.md) · [五仓架构](#五仓架构) · [本仓目录](#本仓目录)
 
-在决定沿用现有 NAS 还是准备独立主机之前，先查看目标机器和数据卷的基本条件。当前提供一个只读预检脚本和一份部署准备 Skill。
+在决定沿用现有 NAS 还是准备独立主机之前，先查看目标机器和数据卷的基本条件。提供只读预检、离线安装与本机运行管理工具。
 
-**本仓库不含业务软件、商业许可、模型权重或自动安装程序。** 完成预检不代表设备已经兼容或软件已经安装。
+**本仓库不含业务软件、商业许可或模型权重。** 完成预检不代表设备已经兼容或软件已经安装。
+
+## 本机安装
+
+在 Linux x86-64 或 Apple Silicon 的本地 Linux 容器环境准备 Python 3.9+、Docker Compose v2.24+，确认磁盘、备份、权限和运行资源。NAS 的容器宿主必须提供上述能力。先核对设备和供应商发行物，仓库不下载或生成企业镜像。
+
+仅限构建机或已独立核验的本机镜像，可使用以下命令。默认需要 postgres:17、jianmi-server:1.0.0、jianmi-web:1.0.0 和 jianmi-worker:1.0.0。指定 --no-worker 可使用人工处理模式。
+
+```sh
+sh scripts/install.sh --local --home "$HOME/jianmi" --dry-run
+sh scripts/install.sh --local --home "$HOME/jianmi"
+sh scripts/manage.sh --home "$HOME/jianmi" status
+```
+
+打开 http://127.0.0.1:4880，首次创建管理员时从实例目录 bootstrap-token 文件读取引导码。不要把它发给他人。实例目录须为尚不存在的新路径，不要选在代码仓库内。脚本不会覆盖已有目录。数据库持久化在独立 Docker 卷中，应用资料位于实例目录 data，state.json 含本地运行凭据。妥善保护实例目录和容器管理权限。
+
+- --subnet 可指定与企业内网、VPN 和既有容器网络不重叠的私有 IPv4 /26 网段。默认随机分配一个 10 段内的 /26，拆分为四个专用容器网络。
+- --port 修改本机端口。企业员工接入请配合[企业 HTTPS 网关](https://github.com/muchen-ai/jianmi-connect)和 --secure，先验证域名、证书与安全 Cookie。
+- --license-key 指向另行核实的许可验签公钥。缺少它时不能导入扩展授权。
+- --model 指向已独立核验的本地 GGUF，另需兼容的 jianmi-llama:1.0.0 镜像。镜像以 llama-server 为入口。模型仅挂载给内网推理容器。
+- 管理脚本支持 start、stop、status。安装中断后先核对日志和已有实例，修复原因后用 start 重试。禁止因启动失败删除数据库或原件。
+- 本机只发布 Web 回环端口。数据库、服务端、识别、推理均在内部网络。严格离线还应在宿主机和网关限制出站，验证网络切断后仍可重启。
 
 ## 五仓架构
 
@@ -24,7 +45,7 @@
 
 ### 部署与运维
 
-当前可运行的是[只读预检](skills/jianmi-install/scripts/preflight.sh)。Compose 清单暂未定义服务，四个运维脚本均提示尚未实现并返回退出码 `1`，不会更改主机或数据。
+安装工具在企业主机运行。容器只访问本服务所需的网络和卷。
 
 - [`docker/`](docker/)　容器部署
   - [`compose.yaml`](docker/compose.yaml)　基础编排清单
@@ -83,6 +104,8 @@ sh skills/jianmi-install/scripts/preflight.sh "/本地数据盘/目录"
 管理员也可自行运行脚本，只分享经审核的摘要。请勿在公开问题中附上商业许可、密码、密钥、真实单据或未经处理的日志。
 
 ## 测试与许可
+
+构建机准备好 postgres:17、caddy:2.10-alpine、python:3.13-slim 后，运行 <code>python3 -B tests/smoke.py</code> 验证合成环境的创建、启动、服务就绪、目录防覆盖和数据库角色。该演练仅清理测试自身的项目和镜像标签。
 
 在仓库根目录运行 `sh tests/preflight.sh`。测试只创建并清理自身的临时目录。
 

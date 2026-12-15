@@ -14,3 +14,7 @@
 *.gguf
 *.safetensors
 .preflight-test.*
+__pycache__/
+state.json
+bootstrap-token
+manifest.sig

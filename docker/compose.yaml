@@ -1,2 +1,93 @@
-# 简秘部署骨架。正式服务镜像和运行配置尚未提供，本文件不定义或启动任何服务。
-services: {}
+# 由 scripts/install.sh 和 scripts/manage.sh 传入本机已校验的镜像 ID。
+services:
+  db:
+    image: ${DB_IMAGE:?}
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?}
+      POSTGRES_DB: jianmi
+      APP_PASSWORD: ${APP_PASSWORD:?}
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./init.sql.sh:/docker-entrypoint-initdb.d/10-app.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U jianmi -d jianmi"]
+      interval: 2s
+      retries: 60
+      timeout: 3s
+    networks: [database]
+  server:
+    image: ${SERVER_IMAGE:?}
+    restart: unless-stopped
+    user: "${RUNTIME_UID:?}:${RUNTIME_GID:?}"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/jianmi
+      SPRING_DATASOURCE_USERNAME: jianmi
+      SPRING_DATASOURCE_PASSWORD: ${APP_PASSWORD:?}
+      JIANMI_DATA_DIR: /data
+      JIANMI_SECURE_COOKIE: ${SECURE_COOKIE:?}
+      JIANMI_BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:?}
+      JIANMI_INSTALLATION_ID: ${INSTANCE_ID:?}
+      JIANMI_RESET_SESSIONS: ${RESET_SESSIONS:-false}
+      JIANMI_LICENSE_PUBLIC_KEY: /data/trust/platform.pem
+      JIANMI_WORKER_URL: "${WORKER_URL-}"
+    volumes:
+      - ./data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    stop_grace_period: 60s
+    networks: [api, database, recognition]
+  web:
+    image: ${WEB_IMAGE:?}
+    restart: unless-stopped
+    depends_on: [server]
+    ports:
+      - "127.0.0.1:${PORT:?}:80"
+    networks: [entry, api]
+  worker:
+    image: ${WORKER_IMAGE:-jianmi-worker:1.0.0}
+    profiles: [worker]
+    restart: unless-stopped
+    environment:
+      JIANMI_LLM_URL: "${LLM_URL-}"
+      JIANMI_LLM_MODEL: Qwen3
+      JIANMI_LLM_TIMEOUT: "60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health',timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 9
+    networks: [recognition]
+  llama:
+    image: ${LLAMA_IMAGE:-jianmi-llama:1.0.0}
+    profiles: [llama]
+    restart: unless-stopped
+    command: ["-m", "/models/model.gguf", "--host", "0.0.0.0", "--port", "8080", "--alias", "Qwen3"]
+    volumes:
+      - ./model.gguf:/models/model.gguf:ro
+    networks: [recognition]
+
+volumes:
+  pg:
+
+networks:
+  entry:
+    ipam:
+      config:
+        - subnet: ${NET_0:?}
+  api:
+    ipam:
+      config:
+        - subnet: ${NET_1:?}
+    internal: true
+  database:
+    ipam:
+      config:
+        - subnet: ${NET_2:?}
+    internal: true
+  recognition:
+    ipam:
+      config:
+        - subnet: ${NET_3:?}
+    internal: true
