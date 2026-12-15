@@ -48,11 +48,11 @@ sh scripts/manage.sh --home "$HOME/jianmi" status
 
 | 仓库文件夹 | 可见性 | 职责 | 从哪里开始 |
 | --- | --- | --- | --- |
-| `jianmi-core/` | 私有 | 企业端与统一工作台 | 一套客户端，按岗位展示资料与操作 |
+| `jianmi-core/` | 私有 | 企业端与统一工作台 | 手机和电脑打开企业工作台，按岗位展示资料与操作 |
 | `jianmi-platform/` | 私有 | 运营、交付与授权 | 服务商管理客户开通和授权签发 |
-| **[`jianmi-deploy/`](#本仓目录)** | 公开 | 私有化部署准备 | `skills/jianmi-install/` 提供只读主机预检与部署 Skill |
-| [`jianmi-connect/`](https://github.com/muchen-ai/jianmi-connect) | 公开 | 企业自建连接 | `docs/` 提供接入方式选型和断网、撤权验收清单 |
-| [`jianmi-integrations/`](https://github.com/muchen-ai/jianmi-integrations) | 公开 | 开放工具集成 | `contracts/` 放工具契约，`examples/` 和 `skills/` 提供离线示例 |
+| **[`jianmi-deploy/`](#本仓目录)** | 公开 | 私有化部署 | `scripts/install.sh` 安装签名发行包，`docs/recovery.md` 说明备份、恢复与升级 |
+| [`jianmi-connect/`](https://github.com/muchen-ai/jianmi-connect) | 公开 | 企业自建连接 | `agent/` 配置企业 HTTPS 网关，`relay/` 提供可选自建中继，`tests/` 验证断连行为 |
+| [`jianmi-integrations/`](https://github.com/muchen-ai/jianmi-integrations) | 公开 | 开放工具集成 | `mcp/jianmi-mcp-server/` 提供本人待办数量工具，`skills/` 提供离线示例 |
 
 ## 本仓目录
 
