@@ -1,9 +1,15 @@
 """合成就绪探针，只用于本地交付验收。"""
 import json
 import os
+import signal
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
+def stop(*_):
+    raise SystemExit(0)
+
+
+signal.signal(signal.SIGTERM, stop)
 server = bool(os.getenv('SPRING_DATASOURCE_URL'))
 if server:
     Path('/data/check.txt').write_text('synthetic')

@@ -73,6 +73,28 @@ class Deployment(unittest.TestCase):
                                             '--port', str(port())]).returncode, 0)
         self.assertFalse((self.base / 'reject').exists())
 
+    def backup(self):
+        self.password = self.base / 'password'
+        self.password.write_text(secrets.token_hex(32))
+        self.password.chmod(0o600)
+        self.repo = self.base / 'repository'
+        self.credentials = ['--repo', self.repo, '--password-file', self.password]
+        out = run('sh', ROOT / 'scripts/backup.sh', '--home', self.home,
+                  *self.credentials, stdout=subprocess.PIPE, text=True).stdout
+        return next(line.split()[-1] for line in out.splitlines() if line.startswith('快照 ID '))
+
+    def test_backup(self):
+        run(*self.install, '--no-worker')
+        snapshot = self.backup()
+        self.assertEqual(ready(settings(self.home))['status'], 'ok')
+        output = run('restic', *self.credentials, 'ls', snapshot, text=True,
+                     stdout=subprocess.PIPE).stdout
+        self.assertIn('/db.dump', output)
+        self.assertIn('/data/check.txt', output)
+        self.assertNotIn('bootstrap-token', output)
+        self.assertNotIn('state.json', output)
+        self.assertIn('/sha256.json', output)
+
     def test_install(self):
         run(*self.install, '--dry-run')
         self.assertFalse(self.home.exists())
