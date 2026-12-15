@@ -48,6 +48,31 @@ class Deployment(unittest.TestCase):
         if (home / 'state.json').exists():
             compose(settings(home), 'down', '-v', '--timeout', '2')
 
+    def test_signed_release(self):
+        private, public = self.base / 'signing.key', self.base / 'release.pem'
+        bundle = self.base / 'offline'
+        run('openssl', 'genpkey', '-algorithm', 'Ed25519', '-out', private)
+        run('openssl', 'pkey', '-in', private, '-pubout', '-out', public)
+        run('sh', ROOT / 'scripts/package.sh', '--out', bundle, '--signing-key', private,
+            '--no-worker', '--version', self.version)
+        install = ['sh', ROOT / 'scripts/install.sh', '--home', self.home, '--bundle', bundle,
+                   '--port', str(port()), '--key', public]
+        signature = bundle / 'manifest.sig'
+        original = signature.read_bytes()
+        signature.write_bytes(b'0' * len(original))
+        self.assertNotEqual(subprocess.run(install).returncode, 0)
+        signature.write_bytes(original)
+        self.assertFalse(self.home.exists())
+        run(*install, '--dry-run')
+        self.assertFalse(self.home.exists())
+        run(*install)
+        self.assertNotIn('worker', settings(self.home)['images'])
+        with (bundle / 'images.tar').open('ab') as archive:
+            archive.write(b'altered')
+        self.assertNotEqual(subprocess.run([*install, '--home', self.base / 'reject',
+                                            '--port', str(port())]).returncode, 0)
+        self.assertFalse((self.base / 'reject').exists())
+
     def test_install(self):
         run(*self.install, '--dry-run')
         self.assertFalse(self.home.exists())

@@ -15,6 +15,8 @@ import time
 import urllib.request
 import uuid
 
+import release
+
 ROOT = Path(__file__).resolve().parents[1]
 DOCKER = ROOT / 'docker'
 
@@ -168,9 +170,40 @@ def create(args, images):
     return c
 
 
+def package(args):
+    require(not (args.no_worker and args.model), '模型包需配套识别镜像。')
+    arch = engine()
+    release.sign(args.out, args.signing_key, arch, args.version,
+                 identify(local_images(args), arch), args.model, args.notices)
+
+
+def artifacts(args, arch):
+    if args.local:
+        require(not args.key, '--key 仅用于签名包。')
+        return identify(local_images(args), arch)
+    require(not args.model, '发行包只加载签名清单中指定的模型。')
+    record = release.verify(args.bundle, args.key, arch)
+    images = record['images']
+    if args.no_worker:
+        images.pop('worker', None)
+        images.pop('llama', None)
+    if 'llama' in images:
+        args.model = args.bundle / 'model.gguf'
+    args.version = record['version']
+    return images
+
+
+def load_images(args, arch, images):
+    if args.bundle:
+        run('docker', 'image', 'load', '--input', args.bundle / 'images.tar')
+    require(identify(images, arch) == images, '镜像与已验证清单不匹配。')
+
+
 def install(args):
     require(not args.home.exists() and args.home.parent.is_dir(), '请选择已有父目录下的新实例目录。')
     require(not (args.no_worker and args.model), '本地模型需同时启用识别服务。')
+    arch = engine()
+    images = artifacts(args, arch)
     for field in (args.model, args.license_key):
         if field:
             require(field.is_file() and field.stat().st_size, '交付文件不存在或为空。')
@@ -178,12 +211,11 @@ def install(args):
         require(shutil.disk_usage(args.home.parent).free > args.model.stat().st_size, '模型卷空间不足。')
     args.networks = networks(args.subnet)
     probe(args.port)
-    arch = engine()
-    images = identify(local_images(args), arch)
     run('sh', ROOT / 'skills/jianmi-install/scripts/preflight.sh', args.home.parent)
     if args.dry_run:
-        print('本机镜像和端口预检通过。未创建实例。')
+        print('制品与端口预检通过。未创建实例。')
         return
+    load_images(args, arch, images)
     c = create(args, images)
     with exclusive(args.home):
         compose(c, 'config', '--quiet')
@@ -205,9 +237,20 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(required=True)
+    pkg = sub.add_parser('package')
+    pkg.set_defaults(handler=package)
+    pkg.add_argument('--signing-key', type=Path, required=True)
+    pkg.add_argument('--out', type=Path, required=True)
+    pkg.add_argument('--version', default='1.0.0')
+    pkg.add_argument('--model', type=Path)
+    pkg.add_argument('--notices', type=Path)
+    pkg.add_argument('--no-worker', action='store_true')
     new = sub.add_parser('install')
     new.set_defaults(handler=install)
-    new.add_argument('--local', action='store_true', required=True, help='仅使用已构建的本机镜像')
+    source = new.add_mutually_exclusive_group(required=True)
+    source.add_argument('--local', action='store_true', help='仅使用已构建的本机镜像')
+    source.add_argument('--bundle', type=Path)
+    new.add_argument('--key', type=Path, help='发行验签公钥')
     new.add_argument('--version', default='1.0.0')
     new.add_argument('--home', type=Path, required=True)
     new.add_argument('--subnet', help='分配给本实例的私有 IPv4 /26 网段')
@@ -222,7 +265,8 @@ def main():
     admin.add_argument('--home', type=Path, required=True)
     admin.add_argument('action', choices=['status', 'start', 'stop'])
     args = parser.parse_args()
-    args.home = args.home.resolve()
+    if hasattr(args, 'home'):
+        args.home = args.home.resolve()
     args.handler(args)
 
 
