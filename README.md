@@ -1,8 +1,35 @@
-# 见山部署工具 · jianmi-deploy
+# 简秘部署工具 · jianmi-deploy
+
+[运行预检](#运行预检) · [五仓架构](#五仓架构) · [本仓目录](#本仓目录)
 
 在决定沿用现有 NAS 还是准备独立主机之前，先查看目标机器和数据卷的基本条件。当前提供一个只读预检脚本和一份部署准备 Skill。
 
 **本仓库不含业务软件、商业许可、模型权重或自动安装程序。** 完成预检不代表设备已经兼容或软件已经安装。
+
+## 五仓架构
+
+![简秘私有化部署架构与五个仓库的职责](docs/architecture.svg)
+
+[打开架构图](docs/architecture.svg) · 五个仓库可放在同一工作目录下，按需单独获取。下表第一列是仓库文件夹，最后一列的路径相对于各自仓库根目录。
+
+| 仓库文件夹 | 可见性 | 职责 | 从哪里开始 |
+| --- | --- | --- | --- |
+| `jianmi-core/` | 私有 | 企业端与统一工作台 | 一套客户端，按岗位展示资料与操作 |
+| `jianmi-platform/` | 私有 | 运营、交付与授权 | 服务商管理客户开通和授权签发 |
+| **[`jianmi-deploy/`](#本仓目录)** | 公开 | 私有化部署准备 | `skills/jianmi-install/` 提供只读主机预检与部署 Skill |
+| [`jianmi-connect/`](https://github.com/muchen-ai/jianmi-connect) | 公开 | 企业自建连接 | `docs/` 提供接入方式选型和断网、撤权验收清单 |
+| [`jianmi-integrations/`](https://github.com/muchen-ai/jianmi-integrations) | 公开 | 开放工具集成 | `contracts/` 放工具契约，`examples/` 和 `skills/` 提供离线示例 |
+
+## 本仓目录
+
+| 路径（相对仓库根目录） | 用途 |
+| --- | --- |
+| 根目录 | [README.md](README.md) 提供命令行预检步骤，[LICENSE](LICENSE) 说明使用许可。 |
+| [`skills/`](skills/) | 存放可供 AI 工具加载的部署技能。 |
+| [`skills/jianmi-install/`](skills/jianmi-install/) | [SKILL.md](skills/jianmi-install/SKILL.md) 指导 AI 工具收集环境信息并列出待确认事项。 |
+| [`skills/jianmi-install/scripts/`](skills/jianmi-install/scripts/) | [preflight.sh](skills/jianmi-install/scripts/preflight.sh) 是只读预检入口，检查主机、数据卷和运行环境，可从仓库根目录直接执行。 |
+| [`tests/`](tests/) | [tests/preflight.sh](tests/preflight.sh) 是自测脚本，检查参数、输出及只读行为。测试结束时自动清理临时目录 `.preflight-test.*`。 |
+| [`docs/`](docs/) | [系统架构图](docs/architecture.svg) 标出部署工具在整体系统中的位置。 |
 
 ## 运行预检
 
