@@ -21,7 +21,8 @@ class Health(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(json.dumps(dict(status='ok', initialized=False)).encode())
+        fail = os.getenv('JIANMI_RESET_SESSIONS') == 'true' and Path('/data/fail').exists()
+        self.wfile.write(json.dumps(dict(status='error' if fail else 'ok', initialized=False)).encode())
 
 
 HTTPServer(('0.0.0.0', 8080 if server else 8090), Health).serve_forever()

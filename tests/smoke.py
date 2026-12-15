@@ -116,6 +116,42 @@ class Deployment(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), '860')
         self.assertEqual(ready(new)['status'], 'ok')
 
+    def test_upgrade(self):
+        run(*self.install, '--no-worker')
+        old = settings(self.home)
+        key, pub = self.base / 'sign.key', self.base / 'pub.pem'
+        run('openssl', 'genpkey', '-algorithm', 'Ed25519', '-out', key)
+        run('openssl', 'pkey', '-in', key, '-pubout', '-out', pub)
+        for image in self.images[::2]:
+            run('docker', 'image', 'tag', image, image + '-next')
+            self.addCleanup(run, 'docker', 'image', 'rm', image + '-next')
+        bundle = self.base / 'update'
+        run('sh', ROOT / 'scripts/package.sh', '--no-worker', '--version', self.version + '-next',
+            '--signing-key', key, '--out', bundle)
+        password = self.base / 'recovery.key'
+        password.write_text(secrets.token_hex(32))
+        password.chmod(0o600)
+        upgrade = ['sh', ROOT / 'scripts/upgrade.sh', '--bundle', bundle, '--key', pub, '--home',
+                   self.home, '--repo', self.base / 'backup', '--password-file', password]
+        flag = self.home / 'data/fail'
+        flag.touch()
+        self.assertNotEqual(subprocess.run(upgrade).returncode, 0)
+        self.assertEqual(settings(self.home)['project'], old['project'])
+        self.assertEqual(ready(old)['status'], 'ok')
+        flag.unlink()
+        self.addCleanup(self.old_volumes)
+        run(*upgrade)
+        new = settings(self.home)
+        self.assertEqual(new['installation'], old['installation'])
+        self.assertEqual(new['version'], self.version + '-next')
+        self.assertNotEqual(new['project'], old['project'])
+        self.assertEqual(ready(new)['status'], 'ok')
+
+    def old_volumes(self):
+        for archive in self.base.glob('*.*/state.json'):
+            state = json.loads(archive.read_text())
+            run('docker', 'volume', 'rm', state['project'] + '_pg')
+
     def test_install(self):
         run(*self.install, '--dry-run')
         self.assertFalse(self.home.exists())

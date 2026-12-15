@@ -5,12 +5,13 @@ import os
 from pathlib import Path
 import shutil
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
 
 from deploy import (artifacts, compose, create, engine, exclusive, load_images, networks,
-                    probe, ready, require, run, settings, start)
+                    probe, ready, require, run, save, settings, start)
 from release import digest
 
 
@@ -146,10 +147,64 @@ def restore(args):
     print('新实例已建立。请重新登录，核对离职与撤权记录并重新验证安装授权。')
 
 
+def upgrade(args):
+    home = args.home
+    require(args.bundle and args.key, '升级仅支持经签名的发行包。')
+    require(not args.bundle.resolve().is_relative_to(home), '升级包放在实例目录以外。')
+    repository(args, initialize=True)
+    with exclusive(home), tempfile.TemporaryDirectory(dir=home.parent) as tmp:
+        old = settings(home)
+        ready(old)
+        stage = Path(tmp)
+        args.no_worker = 'worker' not in old['images']
+        args.port, args.secure, args.networks = old['port'], old['secure'], old['networks']
+        arch = engine()
+        images = artifacts(args, arch)
+        require(set(images) == set(old['images']), '升级不能隐式增减本地服务。')
+        require(args.version != old['version'], '不能用同版包重装已有实例。')
+        if all(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', v) for v in (args.version, old['version'])):
+            require(list(map(int, args.version.split('.'))) > list(map(int, old['version'].split('.'))),
+                    '不能通过升级命令降级。')
+        load_images(args, arch, images)
+        run_id = secrets.token_hex(5)
+        previous = home.with_name(home.name + '.previous-' + run_id)
+        failed = home.with_name(home.name + '.failed-' + run_id)
+        try:
+            pause(old)
+            snapshot_id = snapshot(args, old, stage)
+            require(inventory(stage) == json.loads((stage / 'sha256.json').read_text()),
+                    '备份摘要校验失败。')
+            compose(old, 'down')  # 保留旧数据库卷，释放网络和端口。
+            home.rename(previous)
+        except BaseException:
+            start(old)
+            raise
+        candidate = None
+        try:
+            candidate = create(args, images)
+            candidate['installation'] = old['installation']
+            save(home, candidate)
+            with exclusive(home):
+                populate(args, candidate, stage)
+        except BaseException:
+            # 候选环境尚未发布 Web。从未改动旧数据库和原件，可安全切回。
+            if candidate:
+                compose(candidate, 'down')
+            if home.exists():
+                home.rename(failed)
+            previous.rename(home)
+            start(old)
+            print('候选迁移失败，已恢复原实例。隔离现场', failed, file=sys.stderr)
+            raise
+        print('旧实例目录', previous, '备份', snapshot_id, flush=True)
+        # 自此可能接收新写入，任何错误均交由管理员评估，禁止自动覆盖新数据。
+        start(candidate)
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['backup', 'restore'])
+    parser.add_argument('action', choices=['backup', 'restore', 'upgrade'])
     parser.add_argument('--snapshot')
     parser.add_argument('--port', type=int, default=4880)
     parser.add_argument('--subnet')
@@ -165,6 +220,8 @@ def main():
         setattr(args, field, getattr(args, field).resolve())
     if args.action == 'backup':
         backup(args)
+    elif args.action == 'upgrade':
+        upgrade(args)
     else:
         restore(args)
 
