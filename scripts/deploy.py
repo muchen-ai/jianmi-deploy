@@ -197,8 +197,11 @@ def artifacts(args, arch):
     require(not args.model, '发行包只加载签名清单中指定的模型。')
     record = release.verify(args.bundle, args.key, arch)
     images = record['images']
+    if args.ocr_only:
+        require('worker' in images, '--ocr-only 需要包含识别服务的签名包。')
     if args.no_worker:
         images.pop('worker', None)
+    if args.no_worker or args.ocr_only:
         images.pop('llama', None)
     if 'llama' in images:
         args.model = args.bundle / 'model.gguf'
@@ -214,6 +217,7 @@ def load_images(args, arch, images):
 
 def install(args):
     require(not args.home.exists() and args.home.parent.is_dir(), '请选择已有父目录下的新实例目录。')
+    require(not args.ocr_only or args.bundle, '--ocr-only 仅用于签名包。本机安装不指定 --model 即可。')
     require(not (args.no_worker and args.model), '本地模型需同时启用识别服务。')
     arch = args.arch = platform_for(args)
     images = artifacts(args, arch)
@@ -271,7 +275,9 @@ def main():
     new.add_argument('--subnet', help='分配给本实例的私有 IPv4 /26 网段')
     new.add_argument('--port', type=int, default=4880)
     new.add_argument('--secure', action='store_true', help='由企业 HTTPS 网关接入')
-    new.add_argument('--no-worker', action='store_true')
+    mode = new.add_mutually_exclusive_group()
+    mode.add_argument('--no-worker', action='store_true', help='关闭本地识别和大模型')
+    mode.add_argument('--ocr-only', action='store_true', help='从签名包启用 OCR 与规则，关闭大模型')
     new.add_argument('--model', type=Path)
     new.add_argument('--license-key', type=Path, help='许可验签公钥')
     new.add_argument('--dry-run', action='store_true')

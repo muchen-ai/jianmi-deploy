@@ -10,6 +10,15 @@
 
 客户安装请优先使用[签名发行包与离线安装说明](docs/offline.md)。在本地通过独立渠道核对验签公钥。缺包、签名错误、架构不匹配时停止，不向外拉取镜像。每个架构单独打包。参阅[双架构打包规则](docs/offline.md#amd64-与-arm64-分别构建)。
 
+轻量 NAS 可以从同一份完整签名包安装 OCR 与规则识别，保留票据识别能力，免去大模型运行时的内存占用。
+
+```sh
+sh scripts/install.sh --bundle /path/to/release --key /path/to/trusted-release.pem \
+  --home "$HOME/jianmi" --ocr-only
+```
+
+默认启用签名包内全部服务。`--ocr-only` 要求包中有识别服务，`--no-worker` 则关闭全部自动识别。两者互斥。[备份、恢复和升级](docs/recovery.md)沿用原实例的服务组合。
+
 ## 本机安装
 
 在 Linux x86-64 或 Apple Silicon 的本地 Linux 容器环境准备 Python 3.9+、Docker Compose v2.24+，确认磁盘、备份、权限和运行资源。NAS 的容器宿主必须提供上述能力。先核对设备和供应商发行物，仓库不下载或生成企业镜像。
@@ -109,7 +118,7 @@ sh skills/jianmi-install/scripts/preflight.sh "/本地数据盘/目录"
 
 ## 测试与许可
 
-1. 运行 `python3 -B tests/offline.py`，使用真实 Ed25519 签名和合成文件验证平台选择、权重与声明篡改拒绝。此项不依赖容器。
+1. 运行 `python3 -B tests/offline.py` 和 `python3 -B tests/modes.py`，使用真实 Ed25519 签名和合成文件验证平台选择、篡改拒绝及三种运行模式的安装、备份、恢复和升级。模式测试模拟 Docker、restic 和服务就绪探针。
 2. 准备 OpenSSL 3、restic 与本地镜像 postgres:17、caddy:2.10-alpine、python:3.13-slim 后运行 `python3 -B tests/smoke.py`。演练合成环境创建、签名校验、禁止覆盖、数据库角色、加密备份、新实例还原、迁移失败回退和正常升级。测试只清理自身容器、卷和临时镜像标签。
 3. 若需在一台机器演练两种架构，先按[双架构打包规则](docs/offline.md#amd64-与-arm64-分别构建)准备独立镜像。以 amd64 为例，另备 `jianmi-base/caddy:2.10-amd64` 和相应架构的 Python 镜像，执行 `JIANMI_TEST_PLATFORM=linux/amd64 PYTHON_IMAGE=python:3.13-slim-amd64 python3 -B tests/smoke.py`。按实际本地标签设置 `PYTHON_IMAGE`。仿真环境只验证功能，仍需在客户目标主机复验。
 

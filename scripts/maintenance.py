@@ -118,6 +118,12 @@ def populate(args, c, stage):
     marker.unlink()
 
 
+def keep_services(args, images):
+    # 实例和快照只记录实际启用的服务，签名包可能还包含未启用的模型或识别镜像。
+    args.no_worker = 'worker' not in images
+    args.ocr_only = not args.no_worker and 'llama' not in images
+
+
 def restore(args):
     require(not args.home.exists() and args.home.parent.is_dir(), '恢复仅接受已有父目录下的新目录。')
     repository(args)
@@ -128,7 +134,7 @@ def restore(args):
         stage = Path(tmp)
         meta = unpack(args, stage)
         require(meta['platform'] == arch, '恢复须使用同架构的原版发行物。')
-        args.no_worker = 'worker' not in meta['images']
+        keep_services(args, meta['images'])
         args.secure = meta['secure']
         args.version = meta['version']
         if args.bundle:
@@ -139,6 +145,8 @@ def restore(args):
             images = meta['images']
         if 'llama' in images:
             require(args.model and digest(args.model) == meta['model'], '恢复需要相同的本地模型。')
+        else:
+            require(not args.model, '原实例未启用大模型，恢复时不能指定 --model。')
         load_images(args, arch, images)
         c = create(args, images)
         with exclusive(args.home):
@@ -156,7 +164,7 @@ def upgrade(args):
         old = settings(home)
         ready(old)
         stage = Path(tmp)
-        args.no_worker = 'worker' not in old['images']
+        keep_services(args, old['images'])
         args.port, args.secure, args.networks = old['port'], old['secure'], old['networks']
         arch = args.arch = platform_for(args)
         require(arch == old['platform'], '不能通过升级切换容器架构。')

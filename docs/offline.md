@@ -33,6 +33,28 @@ sh scripts/install.sh --bundle /path/to/release --key /path/to/trusted-release.p
 
 完成后按[安装说明](../README.md#本机安装)完成管理员初始化，按[恢复验收](v1.md#恢复验收)验证后开放使用。
 
+## 同一签名包选择不同运行模式
+
+| 安装参数 | 服务范围 |
+| --- | --- |
+| 不附加模式参数 | 使用包内全部服务。含大模型的发行包会复制并加载模型 |
+| `--ocr-only` | 必须包含 worker。保留本地 OCR 和规则，跳过 GGUF 副本与 llama 服务 |
+| `--no-worker` | 只启用 Web、业务服务和数据库，采用人工处理 |
+
+轻量 NAS 可在预检与正式安装时使用相同参数。
+
+```sh
+sh scripts/install.sh --bundle /path/to/release --key /path/to/trusted-release.pem \
+  --home "$HOME/jianmi" --ocr-only --dry-run
+sh scripts/install.sh --bundle /path/to/release --key /path/to/trusted-release.pem \
+  --home "$HOME/jianmi" --ocr-only
+sh scripts/manage.sh --home "$HOME/jianmi" status
+```
+
+确认有 worker 且无 llama 运行，提交一份合成票据检查识别结果。入口就绪后仍应单独验证识别服务。两种模式参数互斥。`--ocr-only` 仅用于签名包，本机镜像安装默认使用 OCR 与规则。
+
+所有模式都要验证完整签名清单和每个文件的摘要，并导入整个镜像归档。即使不运行大模型，也要保留包内原始 GGUF 和磁盘上的镜像空间。若交付介质也需精简，发行机可在打包时省略 `--model`，生成包含识别服务的独立签名包。
+
 ## amd64 与 arm64 分别构建
 
 在目标主机本机部署时无需指定平台。脚本核对 Docker 引擎平台、清单和镜像元数据。不同架构使用单独的发行目录和镜像，不能把一个平台的镜像同时标成两种架构。
