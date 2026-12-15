@@ -4,11 +4,13 @@ import json
 import os
 from pathlib import Path
 import shutil
+import re
 import subprocess
 import sys
 import tempfile
 
-from deploy import compose, engine, exclusive, ready, require, run, settings, start
+from deploy import (artifacts, compose, create, engine, exclusive, load_images, networks,
+                    probe, ready, require, run, settings, start)
 from release import digest
 
 
@@ -77,17 +79,94 @@ def backup(args):
             start(c)
 
 
+def unpack(args, stage):
+    require(re.fullmatch('[a-f0-9]{8,64}', args.snapshot or ''), '恢复需要指定准确的快照 ID。')
+    restic(args, 'restore', args.snapshot, '--verify', '--target', stage)
+    require(inventory(stage) == json.loads((stage / 'sha256.json').read_text()),
+            '文件摘要核对失败，请检查备份完整性。')
+    return json.loads((stage / 'version.json').read_text())
+
+
+def migrate(c, db):
+    # 只在新建的独立卷内还原，先禁用 Web 请求，再由服务执行数据库版本迁移及旧会话清理。
+    compose(c, 'up', '--wait', '--pull', 'never', '--no-build', 'db')
+    with db.open('rb') as stream:
+        compose(c, 'exec', '-T', 'db', 'pg_restore', '-U', 'jianmi', '-d', 'jianmi',
+                '--no-owner', '--no-privileges', '--single-transaction', stdin=stream)
+    compose(c, 'up', '-d', '--pull', 'never', '--no-build', 'server', reset=True)
+    probe_cmd = ('for i in $(seq 1 90); do '
+                 'wget -q -T 2 -O - http://server:8080/api/v1/health && exit 0; '
+                 'sleep 1; done; exit 1')
+    response = compose(c, 'run', '--rm', '-T', '--no-deps',
+                       '--entrypoint', 'sh', 'web', '-c', probe_cmd, stdout=subprocess.PIPE)
+    require(json.loads(response.stdout)['status'] == 'ok', '迁移后服务尚未就绪。')
+    # 清除一次性维护开关。下次重启不应再次吊销新会话。
+    compose(c, 'stop', 'server')
+    compose(c, 'up', '-d', '--pull', 'never', '--no-build', 'server')
+
+
+def populate(args, c, stage):
+    marker = args.home / '.restoring'
+    marker.touch(exist_ok=False)
+    target = args.home / 'data'
+    shutil.copytree(stage / 'data', target, dirs_exist_ok=True)
+    if os.getuid() == 0:
+        for path in [target, *target.rglob('*')]:
+            os.chown(path, 10001, 10001)
+    migrate(c, stage / 'db.dump')
+    marker.unlink()
+
+
+def restore(args):
+    require(not args.home.exists() and args.home.parent.is_dir(), '恢复仅接受已有父目录下的新目录。')
+    repository(args)
+    probe(args.port)
+    arch = engine()
+    args.networks = networks(args.subnet)
+    with tempfile.TemporaryDirectory(dir=args.home.parent) as tmp:
+        stage = Path(tmp)
+        meta = unpack(args, stage)
+        require(meta['platform'] == arch, '恢复须使用同架构的原版发行物。')
+        args.no_worker = 'worker' not in meta['images']
+        args.secure = meta['secure']
+        args.version = meta['version']
+        if args.bundle:
+            images = artifacts(args, arch)
+            require(images == meta['images'] and args.version == meta['version'], '请提供备份对应的原版发行物。')
+        else:
+            require(not args.key, '使用发行验签公钥时请提供 --bundle。')
+            images = meta['images']
+        if 'llama' in images:
+            require(args.model and digest(args.model) == meta['model'], '恢复需要相同的本地模型。')
+        load_images(args, arch, images)
+        c = create(args, images)
+        with exclusive(args.home):
+            populate(args, c, stage)
+            start(c)
+    print('新实例已建立。请重新登录，核对离职与撤权记录并重新验证安装授权。')
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['backup'])
+    parser.add_argument('action', choices=['backup', 'restore'])
+    parser.add_argument('--snapshot')
+    parser.add_argument('--port', type=int, default=4880)
+    parser.add_argument('--subnet')
+    parser.add_argument('--model', type=Path)
+    parser.add_argument('--bundle', type=Path)
+    parser.add_argument('--key', type=Path)
+    parser.set_defaults(local=False, license_key=None)
     parser.add_argument('--home', type=Path, required=True)
     parser.add_argument('--repo', type=Path, required=True)
     parser.add_argument('--password-file', type=Path, required=True)
     args = parser.parse_args()
     for field in ('home', 'repo', 'password_file'):
         setattr(args, field, getattr(args, field).resolve())
-    backup(args)
+    if args.action == 'backup':
+        backup(args)
+    else:
+        restore(args)
 
 
 if __name__ == '__main__':

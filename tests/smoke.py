@@ -95,6 +95,27 @@ class Deployment(unittest.TestCase):
         self.assertNotIn('state.json', output)
         self.assertIn('/sha256.json', output)
 
+    def test_restore(self):
+        run(*self.install, '--no-worker')
+        old = settings(self.home)
+        compose(old, 'exec', '-T', 'db', 'psql', '-U', 'jianmi', '-v', 'ON_ERROR_STOP=1',
+                '-c', 'create table trial (amount integer); insert into trial values (860)')
+        (self.home / 'data/example.txt').write_text('synthetic-proof')
+        snapshot = self.backup()
+        target = self.base / 'restore'
+        self.addCleanup(self.clean, target)
+        run('sh', ROOT / 'scripts/restore.sh', '--home', target, '--snapshot', snapshot,
+            '--port', str(port()), *self.credentials)
+        new = settings(target)
+        self.assertNotEqual(old['installation'], new['installation'])
+        self.assertNotEqual(old['app_password'], new['app_password'])
+        self.assertEqual((target / 'data/example.txt').read_text(), 'synthetic-proof')
+        self.assertEqual((target / 'data/reset.txt').read_text(), 'yes')
+        result = compose(new, 'exec', '-T', 'db', 'psql', '-U', 'jianmi', '-Atc',
+                         'select sum(amount) from trial', stdout=subprocess.PIPE, text=True)
+        self.assertEqual(result.stdout.strip(), '860')
+        self.assertEqual(ready(new)['status'], 'ok')
+
     def test_install(self):
         run(*self.install, '--dry-run')
         self.assertFalse(self.home.exists())

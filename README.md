@@ -65,7 +65,7 @@ sh scripts/manage.sh --home "$HOME/jianmi" status
   - [`install.sh`](scripts/install.sh)　安装
   - [`upgrade.sh`](scripts/upgrade.sh)　升级
   - [`backup.sh`](scripts/backup.sh)　[加密备份](docs/recovery.md)
-  - [`restore.sh`](scripts/restore.sh)　恢复
+  - [`restore.sh`](scripts/restore.sh)　[隔离恢复](docs/recovery.md#还原到独立实例)
 - [`skills/`](skills/)　部署技能
   - [`jianmi-install/`](skills/jianmi-install/)　安装准备与主机预检
 - [`examples/`](examples/)　部署示例

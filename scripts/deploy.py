@@ -122,6 +122,7 @@ def ready(c):
 
 
 def start(c):
+    require(not (Path(c['home']) / '.restoring').exists(), '上次迁移未完成。请隔离该实例并重新恢复。')
     compose(c, 'up', '-d', '--pull', 'never', '--no-build')
     for _ in range(90):
         try:
