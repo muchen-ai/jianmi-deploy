@@ -111,6 +111,7 @@ sh skills/jianmi-install/scripts/preflight.sh "/本地数据盘/目录"
 
 1. 运行 `python3 -B tests/offline.py`，使用真实 Ed25519 签名和合成文件验证平台选择、权重与声明篡改拒绝。此项不依赖容器。
 2. 准备 OpenSSL 3、restic 与本地镜像 postgres:17、caddy:2.10-alpine、python:3.13-slim 后运行 `python3 -B tests/smoke.py`。演练合成环境创建、签名校验、禁止覆盖、数据库角色、加密备份、新实例还原、迁移失败回退和正常升级。测试只清理自身容器、卷和临时镜像标签。
+3. 若需在一台机器演练两种架构，先按[双架构打包规则](docs/offline.md#amd64-与-arm64-分别构建)准备独立镜像。以 amd64 为例，另备 `jianmi-base/caddy:2.10-amd64` 和相应架构的 Python 镜像，执行 `JIANMI_TEST_PLATFORM=linux/amd64 PYTHON_IMAGE=python:3.13-slim-amd64 python3 -B tests/smoke.py`。按实际本地标签设置 `PYTHON_IMAGE`。仿真环境只验证功能，仍需在客户目标主机复验。
 
 在仓库根目录运行 `sh tests/preflight.sh`。测试只创建并清理自身的临时目录。
 

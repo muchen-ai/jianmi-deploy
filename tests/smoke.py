@@ -24,15 +24,20 @@ class Deployment(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.version = 'smoke-' + secrets.token_hex(6)
-        cls.images = [f'jianmi-{name}:{cls.version}' for name in ['server', 'worker', 'web']]
-        run('docker', 'image', 'inspect', 'postgres:17', stdout=subprocess.DEVNULL)
+        platform = os.getenv('JIANMI_TEST_PLATFORM')
+        cls.target = ['--platform', platform] if platform else []
+        suffix = '-' + platform.split('/')[1] if platform else ''
+        cls.images = [f'jianmi-{name}:{cls.version}{suffix}' for name in ['server', 'worker', 'web']]
+        db = 'jianmi-base/postgres:17' + suffix if suffix else 'postgres:17'
+        caddy = 'jianmi-base/caddy:2.10' + suffix if suffix else 'caddy:2.10-alpine'
+        run('docker', 'image', 'inspect', db, stdout=subprocess.DEVNULL)
         source = ROOT / 'tests/fixtures'
-        run('docker', 'build', '--pull=false', '--network=none', '--build-arg',
+        run('docker', 'build', *cls.target, '--pull=false', '--network=none', '--build-arg',
             'PYTHON_IMAGE=' + os.getenv('PYTHON_IMAGE', 'python:3.13-slim'),
             '-t', cls.images[0], '-t', cls.images[1], source)
         cls.addClassCleanup(run, 'docker', 'image', 'rm', *cls.images[:2])
-        run('docker', 'build', '--pull=false', '--network=none', '-f', source / 'Dockerfile.web',
-            '-t', cls.images[2], source)
+        run('docker', 'build', *cls.target, '--pull=false', '--network=none', '-f', source / 'Dockerfile.web',
+            '--build-arg', 'CADDY_IMAGE=' + caddy, '-t', cls.images[2], source)
         cls.addClassCleanup(run, 'docker', 'image', 'rm', cls.images[2])
 
     def setUp(self):
@@ -42,7 +47,7 @@ class Deployment(unittest.TestCase):
         self.home = self.base / '合成 测试'
         self.addCleanup(self.clean, self.home)
         self.install = ['sh', ROOT / 'scripts/install.sh', '--local', '--home', self.home,
-                        '--port', str(port()), '--version', self.version]
+                        '--port', str(port()), '--version', self.version, *self.target]
 
     def clean(self, home):
         if (home / 'state.json').exists():
@@ -54,9 +59,9 @@ class Deployment(unittest.TestCase):
         run('openssl', 'genpkey', '-algorithm', 'Ed25519', '-out', private)
         run('openssl', 'pkey', '-in', private, '-pubout', '-out', public)
         run('sh', ROOT / 'scripts/package.sh', '--out', bundle, '--signing-key', private,
-            '--no-worker', '--version', self.version)
+            '--no-worker', '--version', self.version, *self.target)
         install = ['sh', ROOT / 'scripts/install.sh', '--home', self.home, '--bundle', bundle,
-                   '--port', str(port()), '--key', public]
+                   '--port', str(port()), '--key', public, *self.target]
         signature = bundle / 'manifest.sig'
         original = signature.read_bytes()
         signature.write_bytes(b'0' * len(original))
@@ -105,7 +110,7 @@ class Deployment(unittest.TestCase):
         target = self.base / 'restore'
         self.addCleanup(self.clean, target)
         run('sh', ROOT / 'scripts/restore.sh', '--home', target, '--snapshot', snapshot,
-            '--port', str(port()), *self.credentials)
+            '--port', str(port()), *self.target, *self.credentials)
         new = settings(target)
         self.assertNotEqual(old['installation'], new['installation'])
         self.assertNotEqual(old['app_password'], new['app_password'])
@@ -123,16 +128,17 @@ class Deployment(unittest.TestCase):
         run('openssl', 'genpkey', '-algorithm', 'Ed25519', '-out', key)
         run('openssl', 'pkey', '-in', key, '-pubout', '-out', pub)
         for image in self.images[::2]:
-            run('docker', 'image', 'tag', image, image + '-next')
-            self.addCleanup(run, 'docker', 'image', 'rm', image + '-next')
+            next_image = image.replace(self.version, self.version + '-next')
+            run('docker', 'image', 'tag', image, next_image)
+            self.addCleanup(run, 'docker', 'image', 'rm', next_image)
         bundle = self.base / 'update'
         run('sh', ROOT / 'scripts/package.sh', '--no-worker', '--version', self.version + '-next',
-            '--signing-key', key, '--out', bundle)
+            '--signing-key', key, '--out', bundle, *self.target)
         password = self.base / 'recovery.key'
         password.write_text(secrets.token_hex(32))
         password.chmod(0o600)
         upgrade = ['sh', ROOT / 'scripts/upgrade.sh', '--bundle', bundle, '--key', pub, '--home',
-                   self.home, '--repo', self.base / 'backup', '--password-file', password]
+                   self.home, '--repo', self.base / 'backup', '--password-file', password, *self.target]
         flag = self.home / 'data/fail'
         flag.touch()
         self.assertNotEqual(subprocess.run(upgrade).returncode, 0)
