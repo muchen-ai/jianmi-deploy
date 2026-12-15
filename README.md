@@ -8,7 +8,7 @@
 
 ## 离线交付
 
-客户安装请优先使用[签名发行包与离线安装说明](docs/offline.md)。在本地通过独立渠道核对验签公钥。缺包、签名错误、架构不匹配时停止，不向外拉取镜像。每个架构单独打包。
+客户安装请优先使用[签名发行包与离线安装说明](docs/offline.md)。在本地通过独立渠道核对验签公钥。缺包、签名错误、架构不匹配时停止，不向外拉取镜像。每个架构单独打包。参阅[双架构打包规则](docs/offline.md#amd64-与-arm64-分别构建)。
 
 ## 本机安装
 
@@ -109,7 +109,8 @@ sh skills/jianmi-install/scripts/preflight.sh "/本地数据盘/目录"
 
 ## 测试与许可
 
-构建机准备好 postgres:17、caddy:2.10-alpine、python:3.13-slim 后，运行 <code>python3 -B tests/smoke.py</code> 验证合成环境的创建、启动、服务就绪、目录防覆盖和数据库角色。该演练仅清理测试自身的项目和镜像标签。
+1. 运行 `python3 -B tests/offline.py`，使用真实 Ed25519 签名和合成文件验证平台选择、权重与声明篡改拒绝。此项不依赖容器。
+2. 准备 OpenSSL 3、restic 与本地镜像 postgres:17、caddy:2.10-alpine、python:3.13-slim 后运行 `python3 -B tests/smoke.py`。演练合成环境创建、签名校验、禁止覆盖、数据库角色、加密备份、新实例还原、迁移失败回退和正常升级。测试只清理自身容器、卷和临时镜像标签。
 
 在仓库根目录运行 `sh tests/preflight.sh`。测试只创建并清理自身的临时目录。
 

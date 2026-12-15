@@ -32,3 +32,19 @@ sh scripts/install.sh --bundle /path/to/release --key /path/to/trusted-release.p
 预检只核验签名、内容、架构和主机条件。安装增加本地镜像导入、镜像 ID 和平台校验、持久化与业务就绪检查。端口冲突、签名不符或内容缺失时停止，不能改用未核验的本机标签绕过签名。另存原版本发行物以便换机恢复。
 
 完成后按[安装说明](../README.md#本机安装)完成管理员初始化，按[恢复验收](v1.md#恢复验收)验证后开放使用。
+
+## amd64 与 arm64 分别构建
+
+在目标主机本机部署时无需指定平台。脚本核对 Docker 引擎平台、清单和镜像元数据。不同架构使用单独的发行目录和镜像，不能把一个平台的镜像同时标成两种架构。
+
+若要在同一发行机维护多套镜像，显式传入 --platform linux/amd64 或 --platform linux/arm64 时，本地打包和本地安装读取带架构后缀的标签。
+
+| 用途 | 默认本机标签 | 显式 linux/amd64 |
+| --- | --- | --- |
+| 服务 | jianmi-server:1.0.0 | jianmi-server:1.0.0-amd64 |
+| 入口 | jianmi-web:1.0.0 | jianmi-web:1.0.0-amd64 |
+| 数据库 | postgres:17 | jianmi-base/postgres:17-amd64 |
+| 识别 | jianmi-worker:1.0.0 | jianmi-worker:1.0.0-amd64 |
+| 可选推理 | jianmi-llama:1.0.0 | jianmi-llama:1.0.0-amd64 |
+
+arm64 使用同样的 -arm64 标签规则。安装签名包始终采用清单内的镜像 ID，不依赖本机标签。只有已配置相应仿真的测试主机才应显式覆盖本机平台运行异构容器。仿真演练不能代替目标架构实机的性能和兼容性验收。还原和升级需要相同架构，不能原地切换。

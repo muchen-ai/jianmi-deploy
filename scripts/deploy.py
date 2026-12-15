@@ -44,13 +44,22 @@ def engine():
     return arch
 
 
+def platform_for(args):
+    native = engine()
+    return args.platform or native
+
+
 def local_images(args):
     tags = {'db': 'postgres:17', 'server': 'jianmi-server', 'web': 'jianmi-web'}
     if not args.no_worker:
         tags['worker'] = 'jianmi-worker'
     if args.model:
         tags['llama'] = 'jianmi-llama'
-    return {n: ref if ':' in ref else ref + ':' + args.version for n, ref in tags.items()}
+    suffix = ''
+    if args.platform:
+        suffix = '-' + args.platform.split('/')[1]
+        tags['db'] = 'jianmi-base/postgres:17' + suffix
+    return {n: ref if ':' in ref else ref + ':' + args.version + suffix for n, ref in tags.items()}
 
 
 def identify(tags, arch):
@@ -88,6 +97,8 @@ def save(home, config):
 def settings(home):
     c = json.loads((home / 'state.json').read_text())
     require(c['home'] == str(home), '实例目录发生变化，请通过恢复命令迁移。')
+    if 'platform' not in c:
+        c['platform'] = engine()
     return c
 
 
@@ -97,6 +108,7 @@ def compose(c, *args, reset=False, **kw):
     env = {k: v for k, v in os.environ.items() if not k.startswith('COMPOSE_')}
     env.update({k.upper() + '_IMAGE': v for k, v in c['images'].items()})
     env.update({f'NET_{i}': subnet for i, subnet in enumerate(c['networks'])})
+    env.update(TARGET_PLATFORM=c['platform'])
     env.update(DB_ADMIN_PASSWORD=c['admin_password'], APP_PASSWORD=c['app_password'],
                BOOTSTRAP_TOKEN=(home / 'bootstrap-token').read_text().strip(),
                PORT=str(c['port']), INSTANCE_ID=c['installation'], SECURE_COOKIE=str(c['secure']).lower(),
@@ -165,7 +177,7 @@ def create(args, images):
     (home / 'init.sql.sh').chmod(0o755)
     (home / 'bootstrap-token').write_text(secrets.token_hex(32) + '\n')
     c = dict(home=str(home), project='jm' + secrets.token_hex(7), installation=str(uuid.uuid4()),
-             port=args.port, networks=args.networks, secure=args.secure, version=args.version, images=images,
+             platform=args.arch, port=args.port, networks=args.networks, secure=args.secure, version=args.version, images=images,
              admin_password=secrets.token_hex(32), app_password=secrets.token_hex(32))
     save(home, c)
     return c
@@ -173,7 +185,7 @@ def create(args, images):
 
 def package(args):
     require(not (args.no_worker and args.model), '模型包需配套识别镜像。')
-    arch = engine()
+    arch = args.arch = platform_for(args)
     release.sign(args.out, args.signing_key, arch, args.version,
                  identify(local_images(args), arch), args.model, args.notices)
 
@@ -203,7 +215,7 @@ def load_images(args, arch, images):
 def install(args):
     require(not args.home.exists() and args.home.parent.is_dir(), '请选择已有父目录下的新实例目录。')
     require(not (args.no_worker and args.model), '本地模型需同时启用识别服务。')
-    arch = engine()
+    arch = args.arch = platform_for(args)
     images = artifacts(args, arch)
     for field in (args.model, args.license_key):
         if field:
@@ -242,6 +254,7 @@ def main():
     pkg.set_defaults(handler=package)
     pkg.add_argument('--signing-key', type=Path, required=True)
     pkg.add_argument('--out', type=Path, required=True)
+    pkg.add_argument('--platform', choices=['linux/amd64', 'linux/arm64'])
     pkg.add_argument('--version', default='1.0.0')
     pkg.add_argument('--model', type=Path)
     pkg.add_argument('--notices', type=Path)
@@ -252,6 +265,7 @@ def main():
     source.add_argument('--local', action='store_true', help='仅使用已构建的本机镜像')
     source.add_argument('--bundle', type=Path)
     new.add_argument('--key', type=Path, help='发行验签公钥')
+    new.add_argument('--platform', choices=['linux/amd64', 'linux/arm64'])
     new.add_argument('--version', default='1.0.0')
     new.add_argument('--home', type=Path, required=True)
     new.add_argument('--subnet', help='分配给本实例的私有 IPv4 /26 网段')

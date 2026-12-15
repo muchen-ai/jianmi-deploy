@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from deploy import (artifacts, compose, create, engine, exclusive, load_images, networks,
+from deploy import (artifacts, compose, create, exclusive, platform_for, load_images, networks,
                     probe, ready, require, run, save, settings, start)
 from release import digest
 
@@ -57,7 +57,7 @@ def snapshot(args, c, stage):
     record = {key: c[key] for key in ('installation', 'images', 'version', 'secure')}
     if 'llama' in c['images']:
         record['model'] = digest(args.home / 'model.gguf')
-    record['platform'] = engine()
+    record['platform'] = c['platform']
     (stage / 'version.json').write_text(json.dumps(record))
     (stage / 'sha256.json').write_text(json.dumps(inventory(stage)))
     output = restic(args, '--json', 'backup', '--tag', 'jianmi-v1', '.',
@@ -122,7 +122,7 @@ def restore(args):
     require(not args.home.exists() and args.home.parent.is_dir(), '恢复仅接受已有父目录下的新目录。')
     repository(args)
     probe(args.port)
-    arch = engine()
+    arch = args.arch = platform_for(args)
     args.networks = networks(args.subnet)
     with tempfile.TemporaryDirectory(dir=args.home.parent) as tmp:
         stage = Path(tmp)
@@ -158,7 +158,8 @@ def upgrade(args):
         stage = Path(tmp)
         args.no_worker = 'worker' not in old['images']
         args.port, args.secure, args.networks = old['port'], old['secure'], old['networks']
-        arch = engine()
+        arch = args.arch = platform_for(args)
+        require(arch == old['platform'], '不能通过升级切换容器架构。')
         images = artifacts(args, arch)
         require(set(images) == set(old['images']), '升级不能隐式增减本地服务。')
         require(args.version != old['version'], '不能用同版包重装已有实例。')
@@ -207,6 +208,7 @@ def main():
     parser.add_argument('action', choices=['backup', 'restore', 'upgrade'])
     parser.add_argument('--snapshot')
     parser.add_argument('--port', type=int, default=4880)
+    parser.add_argument('--platform', choices=['linux/amd64', 'linux/arm64'])
     parser.add_argument('--subnet')
     parser.add_argument('--model', type=Path)
     parser.add_argument('--bundle', type=Path)

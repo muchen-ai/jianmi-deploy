@@ -2,6 +2,7 @@
 services:
   db:
     image: ${DB_IMAGE:?}
+    platform: ${TARGET_PLATFORM:?}
     pull_policy: never
     restart: unless-stopped
     environment:
@@ -19,6 +20,7 @@ services:
     networks: [database]
   server:
     image: ${SERVER_IMAGE:?}
+    platform: ${TARGET_PLATFORM:?}
     pull_policy: never
     restart: unless-stopped
     user: "${RUNTIME_UID:?}:${RUNTIME_GID:?}"
@@ -42,6 +44,7 @@ services:
     networks: [api, database, recognition]
   web:
     image: ${WEB_IMAGE:?}
+    platform: ${TARGET_PLATFORM:?}
     pull_policy: never
     restart: unless-stopped
     depends_on: [server]
@@ -51,6 +54,7 @@ services:
   worker:
     image: ${WORKER_IMAGE:-jianmi-worker:1.0.0}
     profiles: [worker]
+    platform: ${TARGET_PLATFORM:?}
     pull_policy: never
     restart: unless-stopped
     environment:
@@ -66,6 +70,7 @@ services:
   llama:
     image: ${LLAMA_IMAGE:-jianmi-llama:1.0.0}
     profiles: [llama]
+    platform: ${TARGET_PLATFORM:?}
     pull_policy: never
     restart: unless-stopped
     command: ["-m", "/models/model.gguf", "--host", "0.0.0.0", "--port", "8080", "--alias", "Qwen3"]
