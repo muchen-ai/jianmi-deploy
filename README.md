@@ -19,6 +19,8 @@ sh scripts/install.sh --bundle /path/to/release --key /path/to/trusted-release.p
 
 默认启用签名包内全部服务。`--ocr-only` 要求包中有识别服务，`--no-worker` 则关闭全部自动识别。两者互斥。[备份、恢复和升级](docs/recovery.md)沿用原实例的服务组合。
 
+使用包含移动端的企业版 1.1.0 镜像时，电脑工作台位于 `/`，移动 H5 位于 `/m/index.html`。二者共用企业 API。部署工具只在启用本地模型的实例内向企业服务和识别服务传入 `http://llama:8080/v1` 与模型名 `Qwen3`。该地址在容器内部使用，不需要将推理端口映射到宿主机。应用端还需由管理员配置对应模型并关联智能体。
+
 ## 本机安装
 
 在 Linux x86-64 或 Apple Silicon 的本地 Linux 容器环境准备 Python 3.9+、Docker Compose v2.24+，确认磁盘、备份、权限和运行资源。NAS 的容器宿主必须提供上述能力。先核对设备和供应商发行物，仓库不下载或生成企业镜像。

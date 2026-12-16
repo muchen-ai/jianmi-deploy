@@ -35,6 +35,8 @@ services:
       JIANMI_RESET_SESSIONS: ${RESET_SESSIONS:-false}
       JIANMI_LICENSE_PUBLIC_KEY: /data/trust/platform.pem
       JIANMI_WORKER_URL: "${WORKER_URL-}"
+      JIANMI_LLM_URL: "${LLM_URL-}"
+      JIANMI_LLM_MODEL: Qwen3
     volumes:
       - ./data:/data
     depends_on:

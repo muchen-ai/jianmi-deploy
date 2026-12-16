@@ -174,6 +174,26 @@ class Deployment(unittest.TestCase):
         records = json.loads(compose(c, 'ps', '--format', 'json', 'web', stdout=subprocess.PIPE).stdout)
         self.assertEqual({x['URL'] for x in records['Publishers'] if x['PublishedPort']}, {'127.0.0.1'})
 
+    def test_model_connection(self):
+        # 仅渲染 Compose，不启动模型或业务服务，也不依赖额外的推理镜像。
+        self.home.mkdir()
+        (self.home / 'compose.yaml').write_bytes((ROOT / 'docker/compose.yaml').read_bytes())
+        (self.home / 'bootstrap-token').write_text('synthetic')
+        images = dict(db='postgres:17', server=self.images[0], web=self.images[2])
+        config = dict(home=str(self.home), project='jmprobe', images=images, secure=False, port=4880,
+                      networks=[f'10.232.{i}.0/28' for i in range(4)], installation='synthetic',
+                      platform='linux/amd64', admin_password='synthetic', app_password='synthetic')
+        for mode in ['manual', 'worker', 'llama']:
+            with self.subTest(mode=mode):
+                if mode != 'manual':
+                    images[mode] = self.images[1]
+                result = compose(config, 'config', '--format', 'json', stdout=subprocess.PIPE)
+                services = json.loads(result.stdout)['services']
+                for name in ['server', 'worker'] if mode != 'manual' else ['server']:
+                    env = services[name]['environment']
+                    self.assertEqual(env['JIANMI_LLM_URL'], 'http://llama:8080/v1' if mode == 'llama' else '')
+                    self.assertEqual(env['JIANMI_LLM_MODEL'], 'Qwen3')
+
 
 if __name__ == '__main__':
     unittest.main()
